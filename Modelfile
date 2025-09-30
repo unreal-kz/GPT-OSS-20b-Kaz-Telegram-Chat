@@ -1,0 +1,19 @@
+# Modelfile - Optimized for 12GB GPU
+FROM gpt-oss:20b
+
+# Offload layers to the GPU (reduced for 12GB memory)
+PARAMETER num_gpu 25
+
+# Context window (reduced for memory efficiency)
+PARAMETER num_ctx 2048
+
+# Prompt ingestion batch size (reduced for memory)
+PARAMETER num_batch 512
+
+# CPU threads (reduced for efficiency)
+PARAMETER num_thread 8
+
+# Additional optimizations for 12GB GPU
+PARAMETER num_keep 5
+PARAMETER repeat_penalty 1.1
+PARAMETER temperature 0.7

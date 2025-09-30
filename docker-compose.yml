@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  demetra-bot:
+    build: .
+    container_name: demetra-ai-bot
+    restart: unless-stopped
+    environment:
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - OLLAMA_MODEL_NAME=gpt-oss:20b
+      - MAX_MESSAGE_LENGTH=4000
+      - REQUEST_TIMEOUT=60
+      - MAX_RETRIES=3
+      - LOG_LEVEL=INFO
+    depends_on:
+      - ollama
+    networks:
+      - demetra-network
+    volumes:
+      - ./logs:/app/logs
+    healthcheck:
+      test: ["CMD", "python", "-c", "import requests; requests.get('http://ollama:11434/api/tags', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: demetra-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - demetra-network
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  ollama_data:
+
+networks:
+  demetra-network:
+    driver: bridge

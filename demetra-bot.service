@@ -1,0 +1,28 @@
+[Unit]
+Description=Demetra AI Chat Bot
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=botuser
+Group=botuser
+WorkingDirectory=/opt/demetra-bot
+Environment=PATH=/opt/demetra-bot/venv/bin
+ExecStart=/opt/demetra-bot/venv/bin/python main.py
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=demetra-bot
+
+# Security settings
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/demetra-bot/logs
+ReadWritePaths=/opt/demetra-bot
+
+[Install]
+WantedBy=multi-user.target
