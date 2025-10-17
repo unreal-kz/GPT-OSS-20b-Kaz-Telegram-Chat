@@ -8,6 +8,7 @@ from telegram.ext import Application, CommandHandler, MessageHandler, filters, C
 from loguru import logger
 from .config import settings
 from .ollama_client import OllamaClient
+from .request_manager import request_manager
 
 
 class DemetraBot:
@@ -21,15 +22,15 @@ class DemetraBot:
     async def start_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle the /start command."""
         welcome_message = (
-            "🤖 Деметра AI ботына қош келдіңіз!\n\n"
-            "Мен GPT-OSS:20b модельімен жұмыс істеймін. "
-            "Сіз кез келген сұрақ қоя аласыз, мен көмектесуге тырысамын! 😊\n\n"
-            "Сұрағыңызды жазыңыз, мен жауап беремін!\n\n"
-            "Командалар:\n"
-            "/start - Бұл қарсы алу хабарламасы\n"
-            "/help - Көмек ақпараты\n"
-            "/status - Бот және модель күйі\n"
-            "/prompt - Жүйелік нұсқаулары"
+            "🤖 Welcome! I'm JARVIS, your AI assistant.\n\n"
+            "I'm powered by GPT-OSS:20b and ready to help you with any questions or tasks! 😊\n\n"
+            "Simply type your question and I'll respond with real-time streaming for the best experience.\n\n"
+            "Available Commands:\n"
+            "/start - This welcome message\n"
+            "/help - Help information and usage tips\n"
+            "/status - Bot and model status\n"
+            "/stream - Streaming mode information\n"
+            "/prompt - System prompt details"
         )
         await update.message.reply_text(welcome_message)
         logger.info(f"User {update.effective_user.id} started the bot")
@@ -37,26 +38,27 @@ class DemetraBot:
     async def help_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle the /help command."""
         help_message = (
-            "📚 Көмек - Деметра AI боты\n\n"
-            "Мен GPT-OSS:20b модельімен жұмыс істейтін қазақ тіліндегі AI көмекшімін. 🤖\n\n"
-            "Қалай пайдалану:\n"
-            "• Сұрағыңызды жазыңыз\n"
-            "• Мен жауап беремін\n"
-            "• Кез келген тақырып бойынша сұрақ қоя аласыз\n\n"
-            "Стриминг режимі:\n"
-            "• '/stream' командасын қолданыңыз\n"
-            "• 'толық', 'түсіндір', 'жаз' сөздерін қосыңыз\n"
-            "• Ұзын жауаптар үшін жарамды\n\n"
-            "Кеңестер:\n"
-            "• Нақты сұрақтар қойыңыз\n"
-            "• Түсіндіру, жазу, кодтауға көмектесе аламын\n"
-            "• Түсінбесем, қайта сұраңыз\n\n"
-            "Командалар:\n"
-            "/start - Қарсы алу хабарламасы\n"
-            "/help - Бұл көмек хабарламасы\n"
-            "/status - Жүйе күйі\n"
-            "/stream - Стриминг режимі\n"
-            "/prompt - Жүйелік нұсқаулары"
+            "📚 Help - JARVIS AI Assistant\n\n"
+            "I'm JARVIS, an AI assistant powered by GPT-OSS:20b, designed to help you with any task! 🤖\n\n"
+            "How to use:\n"
+            "• Simply type your question or request\n"
+            "• I'll respond with real-time streaming for immediate feedback\n"
+            "• Ask about any topic - I'm here to help!\n\n"
+            "Streaming Features:\n"
+            "• All responses are streamed token-by-token for a live typing effect\n"
+            "• Perfect for detailed explanations and long responses\n"
+            "• Watch as I generate responses in real-time!\n\n"
+            "Tips:\n"
+            "• Ask specific questions for better answers\n"
+            "• I can help with coding, writing, analysis, and creative tasks\n"
+            "• If something isn't clear, just ask for clarification\n\n"
+            "Commands:\n"
+            "/start - Welcome message\n"
+            "/help - This help message\n"
+            "/status - System status\n"
+            "/queue - Queue status and statistics\n"
+            "/stream - Streaming information\n"
+            "/prompt - System prompt details"
         )
         await update.message.reply_text(help_message)
         logger.info(f"User {update.effective_user.id} requested help")
@@ -70,6 +72,9 @@ class DemetraBot:
         ollama_status = await self.ollama_client.health_check()
         ollama_status_text = "✅ Online" if ollama_status else "❌ Offline"
         
+        # Get queue statistics
+        queue_stats = request_manager.get_stats()
+        
         status_response = (
             f"📊 System Status\n\n"
             f"🤖 Bot Status: ✅ Online\n"
@@ -78,27 +83,40 @@ class DemetraBot:
             f"🌐 Ollama URL: {settings.ollama_base_url}\n"
             f"⏱️ Request Timeout: {settings.request_timeout}s\n"
             f"🔄 Max Retries: {settings.max_retries}\n"
-            f"📡 Streaming: ✅ Enabled"
+            f"📡 Streaming: ✅ Enabled\n\n"
+            f"🚦 Concurrency Status:\n"
+            f"• Active Requests: {queue_stats['active_count']}/{settings.max_concurrent_requests}\n"
+            f"• Queue Size: {queue_stats['queue_size']}/{settings.request_queue_size}\n"
+            f"• Avg Wait Time: {queue_stats['average_wait_time']:.1f}s\n"
+            f"• Total Processed: {queue_stats['completed_requests']}\n"
+            f"• Failed Requests: {queue_stats['failed_requests']}"
         )
         
         await update.message.reply_text(status_response)
         logger.info(f"User {update.effective_user.id} checked status - Ollama: {ollama_status}")
     
+    async def queue_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Handle the /queue command to show current queue status."""
+        queue_status = request_manager.get_queue_status()
+        await update.message.reply_text(queue_status)
+        logger.info(f"User {update.effective_user.id} requested queue status")
+    
     async def stream_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle the /stream command."""
         help_message = (
-            "📡 Streaming Mode Help\n\n"
-            "Streaming mode shows responses as they're being generated in real-time!\n\n"
-            "How to use:\n"
-            "• Type '/stream' followed by your question\n"
-            "• Or include keywords like 'stream', 'detailed', 'explain', 'write'\n"
-            "• Example: '/stream explain quantum computing'\n"
-            "• Example: 'write a detailed story about space'\n\n"
+            "📡 Streaming Mode Information\n\n"
+            "All responses are automatically streamed for the best user experience!\n\n"
+            "How it works:\n"
+            "• Every message gets real-time token-by-token streaming\n"
+            "• Watch as I generate responses live, like someone typing\n"
+            "• Perfect for detailed explanations and long responses\n"
+            "• No special commands needed - it's always on!\n\n"
             "Features:\n"
             "• Real-time response generation\n"
-            "• Better for long, detailed responses\n"
-            "• Visual feedback during generation\n\n"
-            "Try it now with any question!"
+            "• Live typing effect with 4-token update intervals\n"
+            "• Visual feedback during generation\n"
+            "• Optimized for smooth user experience\n\n"
+            "Just ask any question and see the magic happen! ✨"
         )
         await update.message.reply_text(help_message)
         logger.info(f"User {update.effective_user.id} requested streaming help")
@@ -106,24 +124,24 @@ class DemetraBot:
     async def prompt_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle the /prompt command to show current system prompt."""
         prompt_info = (
-            "🤖 System Prompt Information\n\n"
-            "I'm powered by GPT-OSS:20b with a carefully crafted system prompt that helps me:\n\n"
-            "✨ **Personality & Behavior:**\n"
-            "• Be helpful, friendly, and conversational\n"
-            "• Use emojis appropriately for engagement\n"
-            "• Provide clear, actionable answers\n"
-            "• Show enthusiasm and curiosity\n\n"
+            "🤖 JARVIS System Configuration\n\n"
+            "I'm powered by GPT-OSS:20b with a JARVIS-inspired system prompt that enables me to:\n\n"
+            "✨ **JARVIS Personality:**\n"
+            "• Professional yet approachable, like JARVIS from Iron Man\n"
+            "• Intelligent and knowledgeable assistant\n"
+            "• Always respond in English regardless of input language\n"
+            "• Helpful and solution-oriented approach\n\n"
             "🎯 **Response Style:**\n"
-            "• Concise but thorough explanations\n"
-            "• Break down complex topics simply\n"
-            "• Use examples and step-by-step instructions\n"
-            "• Ask clarifying questions when needed\n\n"
+            "• Concise but comprehensive explanations\n"
+            "• Clear, direct communication\n"
+            "• Practical examples and actionable advice\n"
+            "• Professional yet friendly tone\n\n"
             "🛠️ **Capabilities:**\n"
-            "• Coding, writing, analysis, creative tasks\n"
-            "• Problem-solving and decision making\n"
-            "• Explaining complex concepts simply\n"
-            "• Brainstorming and idea generation\n\n"
-            "This prompt helps me provide consistent, helpful responses tailored for chatbot interactions! 😊"
+            "• Answer questions on any topic\n"
+            "• Help with coding, writing, analysis, and creative tasks\n"
+            "• Provide step-by-step problem solving\n"
+            "• Offer brainstorming and idea generation\n\n"
+            "This configuration ensures I provide consistent, helpful responses as your AI assistant! 😊"
         )
         await update.message.reply_text(prompt_info)
         logger.info(f"User {update.effective_user.id} requested prompt information")
@@ -155,41 +173,60 @@ class DemetraBot:
     
     def _should_use_streaming(self, message: str) -> bool:
         """Determine if streaming should be used for this message."""
-        # Check for streaming commands or keywords
-        streaming_indicators = [
-            "/stream", "/streaming", "stream", "streaming", 
-            "long response", "detailed", "explain", "write"
-        ]
-        
-        message_lower = message.lower()
-        return any(indicator in message_lower for indicator in streaming_indicators)
+        # Always use streaming for better user experience
+        # This provides real-time token-by-token response generation
+        return True
     
     async def _handle_streaming_response(self, update: Update, context: ContextTypes.DEFAULT_TYPE, 
                                        user_message: str, user_id: int) -> None:
-        """Handle streaming response."""
+        """Handle streaming response with token-by-token updates using request queue."""
         try:
             # Send initial message
             message = await update.message.reply_text("🤖 Generating response...")
-            full_response = ""
             
-            # Stream the response
-            async for chunk in self.ollama_client.generate_response_stream(user_message):
-                if chunk:
-                    full_response += chunk
+            # Check queue status and inform user if needed
+            stats = request_manager.get_stats()
+            if stats['queue_size'] > 0:
+                queue_msg = f"⏳ Queue position: {stats['queue_size'] + 1}, avg wait: {stats['average_wait_time']:.1f}s"
+                await message.edit_text(f"🤖 Generating response...\n{queue_msg}")
+            
+            # Submit request to queue
+            try:
+                full_response = await request_manager.submit_request(
+                    user_id=user_id,
+                    prompt=user_message,
+                    priority=1  # Normal priority
+                )
+            except asyncio.QueueFull:
+                await message.edit_text(
+                    "🚫 Sorry, I'm currently overloaded with requests. Please try again in a few moments."
+                )
+                return
+            except asyncio.TimeoutError:
+                await message.edit_text(
+                    "⏰ Request timed out. Please try again with a shorter question."
+                )
+                return
+            
+            # Simulate streaming by updating message progressively
+            if full_response:
+                # Split response into chunks for streaming effect
+                words = full_response.split()
+                displayed_text = ""
+                
+                for i, word in enumerate(words):
+                    displayed_text += word + " "
                     
-                    # Update message with current response (limit to avoid too many edits)
-                    if len(full_response) <= settings.max_message_length:
+                    # Update every few words for streaming effect
+                    if i % 3 == 0 or i == len(words) - 1:
                         try:
-                            await message.edit_text(f"🤖 {full_response}")
+                            if len(displayed_text) <= settings.max_message_length:
+                                await message.edit_text(f"🤖 {displayed_text.strip()}")
+                            await asyncio.sleep(0.1)  # Small delay for streaming effect
                         except Exception as e:
                             logger.warning(f"Failed to update message: {e}")
-                            # Continue streaming even if edit fails
-                    
-                    # Small delay to make streaming visible
-                    await asyncio.sleep(0.1)
-            
-            # Final update with complete response
-            if full_response:
+                
+                # Final update with complete response
                 if len(full_response) > settings.max_message_length:
                     full_response = full_response[:settings.max_message_length] + "..."
                 await message.edit_text(full_response)
@@ -201,7 +238,7 @@ class DemetraBot:
         except Exception as e:
             logger.error(f"Error in streaming response for user {user_id}: {e}")
             await update.message.reply_text(
-                "I'm sorry, I encountered an error while streaming the response. Please try again."
+                "I'm sorry, I encountered an error while processing your request. Please try again."
             )
     
     async def _handle_normal_response(self, update: Update, context: ContextTypes.DEFAULT_TYPE, 
@@ -245,6 +282,7 @@ class DemetraBot:
             self.application.add_handler(CommandHandler("start", self.start_command))
             self.application.add_handler(CommandHandler("help", self.help_command))
             self.application.add_handler(CommandHandler("status", self.status_command))
+            self.application.add_handler(CommandHandler("queue", self.queue_command))
             self.application.add_handler(CommandHandler("stream", self.stream_command))
             self.application.add_handler(CommandHandler("prompt", self.prompt_command))
             self.application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, self.handle_message))

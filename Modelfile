@@ -1,19 +1,19 @@
-# Modelfile - Optimized for 12GB GPU
+# Modelfile - Optimized for RTX 3060 6GB VRAM
 FROM gpt-oss:20b
 
-# Offload layers to the GPU (reduced for 12GB memory)
-PARAMETER num_gpu 25
+# Offload layers to the GPU (conservative for 6GB VRAM)
+PARAMETER num_gpu 12
 
-# Context window (reduced for memory efficiency)
-PARAMETER num_ctx 2048
+# Context window (reduced for 6GB memory efficiency)
+PARAMETER num_ctx 1024
 
-# Prompt ingestion batch size (reduced for memory)
-PARAMETER num_batch 512
+# Prompt ingestion batch size (reduced for 6GB memory)
+PARAMETER num_batch 128
 
-# CPU threads (reduced for efficiency)
+# CPU threads (good for CPU offloading)
 PARAMETER num_thread 8
 
-# Additional optimizations for 12GB GPU
+# Additional optimizations for 6GB GPU
 PARAMETER num_keep 5
 PARAMETER repeat_penalty 1.1
 PARAMETER temperature 0.7
